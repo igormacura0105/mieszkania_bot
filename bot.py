@@ -1,4 +1,5 @@
 """Bot do wynajmu - Katowice (Otodom) -> Telegram. Jedno sprawdzenie na uruchomienie."""
+import csv
 import html
 import json
 import os
@@ -16,7 +17,11 @@ MAX_PHOTOS = 10                         # Telegram: maks. 10 zdjec naraz
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                          "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
            "Accept-Language": "pl-PL,pl;q=0.9"}
-SEEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
+HERE = os.path.dirname(os.path.abspath(__file__))
+SEEN_FILE = os.path.join(HERE, "seen.json")
+CSV_FILE = os.path.join(HERE, "oferty.csv")
+CSV_COLS = ["ID", "Tytul", "Adres", "Pokoje", "m2", "Czynsz najmu", "Czynsz adm", "Razem",
+            "zl za m2", "Kaucja", "Mapa", "Link", "Zdjecie", "Dodano"]
 BAD_TITLE = re.compile(r"kawaler|garsonier|studio\b", re.I)
 NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 SEARCH_URL = ("https://www.otodom.pl/pl/wyniki/wynajem/mieszkanie/slaskie/katowice/katowice/katowice"
@@ -132,10 +137,39 @@ def save_seen(seen):
         json.dump(seen[-3000:], f)
 
 
+def load_offers():
+    try:
+        with open(CSV_FILE, encoding="utf-8", newline="") as f:
+            rows = list(csv.reader(f))[1:]
+        return {r[0]: r for r in rows if r}
+    except Exception:
+        return {}
+
+
+def save_offers(rows):
+    with open(CSV_FILE, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(CSV_COLS)
+        w.writerows(rows)
+
+
+def make_row(a, d, day):
+    total = (d["price"] or 0) + (d["rent"] or 0)
+    area = num(d["area"])
+    maps = "https://www.google.com/maps?q=%s,%s" % (d["lat"], d["lon"]) if d["lat"] and d["lon"] else ""
+    return [a["id"], a["title"], d["place"], d["rooms"] or "", d["area"] or "",
+            int(d["price"] or 0), "" if d["rent"] is None else int(d["rent"]), int(total),
+            round(total / area, 1) if area else "",
+            "" if d["deposit"] is None else int(d["deposit"]),
+            maps, OFFER_URL + a["slug"], d["photos"][0] if d["photos"] else "", day]
+
+
 def main():
     seen = load_seen()
     first_run = seen is None
     seen = seen or []
+    offers = load_offers()
+    today = time.strftime("%Y-%m-%d")
     if first_run:
         tg("sendMessage", text="Bot wystartowal. Szukam mieszkan w Katowicach do %d zl." % MAX_PRICE)
     try:
@@ -144,22 +178,31 @@ def main():
         print("Otodom blad:", e)
         return
     print("Otodom ok, ogloszen:", len(ads))
+    rows = []
     for a in ads:
-        if a["id"] in seen:
-            continue
-        if first_run:
+        is_new = a["id"] not in seen
+        row = offers.get(a["id"])
+        d = None
+        if row is None or (is_new and not first_run):
+            try:
+                d = get_details(a["slug"])
+            except Exception as e:
+                print("Szczegoly blad:", a["id"], e)
+                continue  # sprobuje ponownie przy nastepnym uruchomieniu
+            time.sleep(0.5)
+            if (d["price"] or 0) + (d["rent"] or 0) > MAX_PRICE or d["rooms"] == "1":
+                if is_new:
+                    seen.append(a["id"])
+                continue
+            if row is None:
+                row = make_row(a, d, today)
+        rows.append(row)
+        if is_new:
             seen.append(a["id"])
-            continue
-        try:
-            d = get_details(a["slug"])
-        except Exception as e:
-            print("Szczegoly blad:", a["id"], e)
-            continue  # sprobuje ponownie przy nastepnym uruchomieniu
-        seen.append(a["id"])
-        if (d["price"] or 0) + (d["rent"] or 0) > MAX_PRICE or d["rooms"] == "1":
-            continue
-        send_offer(a, d)
-        time.sleep(1)
+            if not first_run and d:
+                send_offer(a, d)
+                time.sleep(1)
+    save_offers(rows)
     save_seen(seen)
 
 

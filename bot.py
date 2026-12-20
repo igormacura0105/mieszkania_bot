@@ -132,17 +132,16 @@ def send_offer(a, d, chat_id=None, button=True):
     lines += ["", "METRAZ: %s m2, pokoje: %s" % (d["area"] or "?", d["rooms"] or "?")]
     if d["place"]:
         lines.append("Adres: " + d["place"])
-    if d["lat"] and d["lon"]:
-        lines += ["", "Satelita: https://www.google.com/maps/@?api=1&map_action=map&basemap=satellite&zoom=19&center=%s,%s" % (d["lat"], d["lon"])]
     lines += ["", url]
-    extra = {}
+    kb = []
+    if d["lat"] and d["lon"]:
+        kb.append([{"text": "\U0001F4CD Google Maps (satelita)",
+                    "url": "https://maps.google.com/?q=%s,%s&t=k&z=19" % (d["lat"], d["lon"])}])
     if button:
-        extra["reply_markup"] = {"inline_keyboard": [[
-            {"text": "\u2764\ufe0f Zapisz do ulubionych", "callback_data": "fav:" + a["id"]}]]}
+        kb.append([{"text": "\u2764\ufe0f Zapisz do ulubionych", "callback_data": "fav:" + a["id"]}])
+    extra = {"reply_markup": {"inline_keyboard": kb}} if kb else {}
     ids += msg_ids(tg("sendMessage", chat_id, text="\n".join(lines),
                       disable_web_page_preview=True, **extra))
-    if d["lat"] and d["lon"]:
-        ids += msg_ids(tg("sendLocation", chat_id, latitude=d["lat"], longitude=d["lon"]))
     return [i for i in ids if i]
 
 

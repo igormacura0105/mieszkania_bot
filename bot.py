@@ -261,7 +261,7 @@ def process_updates(st, favs):
         st["offset"] = u["update_id"] + 1
         for key in ("message", "my_chat_member", "channel_post"):
             chat = (u.get(key) or {}).get("chat") or {}
-            if chat.get("title") == FAV_TITLE and st.get("fav_chat") != chat.get("id"):
+            if (chat.get("title") or "").upper().startswith("ULUBIONE MIESZKANIA") and st.get("fav_chat") != chat.get("id"):
                 st["fav_chat"] = chat["id"]
                 print("Podlaczono czat ulubionych:", chat["id"])
         cb = u.get("callback_query")

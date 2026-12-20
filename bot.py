@@ -132,6 +132,8 @@ def send_offer(a, d, chat_id=None, button=True):
     lines += ["", "METRAZ: %s m2, pokoje: %s" % (d["area"] or "?", d["rooms"] or "?")]
     if d["place"]:
         lines.append("Adres: " + d["place"])
+    if d["lat"] and d["lon"]:
+        lines += ["", "Satelita: https://www.google.com/maps/@?api=1&map_action=map&basemap=satellite&zoom=19&center=%s,%s" % (d["lat"], d["lon"])]
     lines += ["", url]
     extra = {}
     if button:

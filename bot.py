@@ -6,6 +6,8 @@ import os
 import re
 import time
 import requests
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 # ====== USTAWIENIA (zmieniasz tylko tutaj) ======
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")   # z GitHub Secrets
@@ -13,6 +15,7 @@ CHAT_ID = os.environ.get("CHAT_ID", "")
 MAX_PRICE = 3500                        # czynsz najmu + czynsz administracyjny
 MAX_PHOTOS = 10                         # Telegram: maks. 10 zdjec naraz
 FAV_TITLE = "ULUBIONE MIESZKANIA KATOWICE"   # nazwa grupy na Telegramie
+HEARTBEAT_HOURS = 4                     # co ile godzin napisac "dzialam" (8:00-22:00)
 # =================================================
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -295,6 +298,9 @@ def main():
         ads = get_search()
     except Exception as e:
         print("Otodom blad:", e)
+        if not first_run and time.time() - st.get("err", 0) > 3600:
+            tg("sendMessage", text="\u26a0\ufe0f Bot nie moze pobrac ofert z Otodom: %s" % str(e)[:150])
+            st["err"] = time.time()
         save_favs(favs)
         save_state(st)
         return
@@ -324,7 +330,16 @@ def main():
             if not first_run and d:
                 for mid in send_offer(a, d):
                     st["msgmap"][str(mid)] = a["id"]
+                st["hb"] = time.time()
                 time.sleep(1)
+    if not first_run:
+        now = time.time()
+        hour = datetime.now(ZoneInfo("Europe/Warsaw")).hour
+        if "hb" not in st:
+            st["hb"] = now
+        elif now - st["hb"] >= HEARTBEAT_HOURS * 3600 and 8 <= hour < 22:
+            tg("sendMessage", text="\u2705 Bot dziala, ale nowych ofert nie ma. Aktywnych ofert: %d." % len(rows))
+            st["hb"] = now
     save_offers(rows)
     save_favs(favs)
     save_state(st)
